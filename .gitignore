@@ -1,0 +1,11 @@
+.dart_tool/
+.pub/
+pubspec.lock
+build/
+coverage/
+.DS_Store
+*.dill
+*.elf
+*.link
+*.macho
+*.vmcode

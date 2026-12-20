@@ -1,0 +1,46 @@
+name: Dart tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
+      - run: dart pub get
+      - name: Test patch artifacts
+        working-directory: packages/open_aot_patch_tools
+        run: dart test
+      - name: Reconstruct a patch with the CLI
+        working-directory: packages/open_aot_patch_tools
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          printf 'release' > "$tmp/base"
+          printf 'update' > "$tmp/patch"
+          dart run open_aot_patch_tools link \
+            --base="$tmp/base" --patch="$tmp/patch" --output="$tmp/artifact.json" \
+            --app-id=example --app-build-id=1 --flavor-id=demo --license-type=free \
+            --sdk-hash=example --target-os=linux --target-arch=x64
+          dart run open_aot_patch_tools dump-blobs \
+            --input="$tmp/artifact.json" --base="$tmp/base" --output="$tmp/result"
+          cmp "$tmp/patch" "$tmp/result"
+      - name: Test linker selection and CLI usage
+        working-directory: tools/ios_linker
+        run: |
+          dart pub get
+          dart test/dd_select_packages_test.dart
+          status=0
+          dart bin/ios_linker.dart 2> "$RUNNER_TEMP/usage.txt" || status=$?
+          test "$status" -eq 64
+          grep -F 'ios_linker link' "$RUNNER_TEMP/usage.txt"
